@@ -8,6 +8,14 @@ from product_validation import validate_selling_points
 
 
 class PreflightClientTests(unittest.TestCase):
+    def test_product_patch_preserves_existing_landing_parameters(self):
+        page='https://www.chengzijianzhan.com/tetris/page/1234567890?source=original&callback=a%2Fb&promotionid=__PROMOTION_ID__'
+        current={'promotion_materials':{'external_url_material_list':[page],
+            'product_info':{'titles':['Game'],'image_ids':['i'],'selling_points':['体验游戏乐趣'],'echo_titles':[]}}}
+        result=ads.merge_ad_patch(current,{'promotion_materials':{'product_info':{'selling_points':['开启趣味挑战']}}})
+        self.assertEqual(result['promotion_materials']['external_url_material_list'],[page])
+        self.assertNotIn('echo_titles',result['promotion_materials']['product_info'])
+
     def test_batch_preserves_complete_product_and_landing_query(self):
         product={'titles':['Game'],'image_ids':['account-image'],'selling_points':['体验游戏乐趣']}
         page='https://www.chengzijianzhan.com/tetris/page/1234567890?channel=team&value=a%2Fb'

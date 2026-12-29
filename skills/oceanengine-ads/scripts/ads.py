@@ -120,7 +120,7 @@ def merge_ad_patch(ad, patch):
                        ('product_info',{'product_name_type','product_image_type','product_selling_point_type','titles','image_ids','selling_points'})]:
         if key in old:materials[key]={k:v for k,v in old[key].items() if k in fields}
     if 'external_url_material_list' in old:
-        materials['external_url_material_list']=[u.split('?',1)[0] for u in old['external_url_material_list']]
+        materials['external_url_material_list']=copy.deepcopy(old['external_url_material_list'])
     if 'call_to_action_buttons' in old:materials['call_to_action_buttons']=copy.deepcopy(old['call_to_action_buttons'])
     for key,value in patch['promotion_materials'].items():
         if key in ('product_info','mini_program_info') and isinstance(value,dict):materials.setdefault(key,{}).update(value)

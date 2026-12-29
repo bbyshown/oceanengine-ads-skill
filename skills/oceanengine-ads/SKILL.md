@@ -23,7 +23,7 @@ description: 通过已授权的巨量引擎管理网关操作小游戏广告，�
 
 ## 创建前核对与智擎素材启停
 
-插件1.3.33与网关v11新增标准 `creation-preview`，可对新建或原 `creation_id` 的恢复做线上只读预检。遇到卖点、触点、素材可用性或旧版创建报错时，先读[创建预检与素材核验](references/creation-preflight.md)。产品卖点为6–9字，ASCII字符按半字计；报错索引从0开始并包含模板版本。网关按授权档案和游戏实时核对已配置源项目，完整继承触点参数；未核验或跨游戏时不能套用默认触点。
+插件1.3.34与网关v11新增标准 `creation-preview`，可对新建或原 `creation_id` 的恢复做线上只读预检。遇到卖点、触点、素材可用性或旧版创建报错时，先读[创建预检与素材核验](references/creation-preflight.md)。产品卖点为6–9字，ASCII字符按半字计；报错索引从0开始并包含模板版本。网关按授权档案和游戏实时核对已配置源项目，完整继承触点参数；未核验或跨游戏时不能套用默认触点。
 
 智擎单条视频启停使用 `ubmax-pro-material-status PROJECT_ID --material-ids MID --status ENABLE|DISABLE`，明确账户及稳定run-id。该入口调专用项目素材接口；`material-status`仍只用于标准promotion。回读必须确认指定素材、同项目其余素材和项目开关，异常按原任务复核。
 

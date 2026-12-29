@@ -232,10 +232,10 @@ def batch_items(rows, budget, roi=None, roi_start=None, roi_end=None, prefix='',
     if roi is None and roi_start is None and any('roi_goal' not in row for row in rows):raise ValueError('Every project requires an explicit ROI coefficient.')
     output = []
     for i, row in enumerate(rows):
-        if not isinstance(row, dict) or set(row) - {'name','video_id','cover_id','titles','orientation','budget','roi_goal','product_image_id','videos','roi_mode','image_material_list','carousel_material_list','landing_page','call_to_action_buttons'}:raise ValueError('Unsupported manifest fields.')
+        if not isinstance(row, dict) or set(row) - {'name','video_id','cover_id','titles','orientation','budget','roi_goal','product_image_id','product_info','videos','roi_mode','image_material_list','carousel_material_list','landing_page','call_to_action_buttons'}:raise ValueError('Unsupported manifest fields.')
         goal = row.get('roi_goal', roi if roi_start is None else round(roi_start + (roi_end - roi_start) * i / max(len(rows) - 1, 1), 4))
         name = prefix + row['name']
-        ad = {k: row[k] for k in ('video_id','cover_id','titles','orientation','product_image_id','videos','image_material_list','carousel_material_list','landing_page','call_to_action_buttons') if k in row};ad['name'] = name + '_广告'
+        ad = {k: row[k] for k in ('video_id','cover_id','titles','orientation','product_image_id','product_info','videos','image_material_list','carousel_material_list','landing_page','call_to_action_buttons') if k in row};ad['name'] = name + '_广告'
         if 'product_image_id' not in ad and product_image_id is not None:ad['product_image_id']=product_image_id
         project = {'name': name, 'budget': row.get('budget', budget), 'roi_goal': goal}
         if 'roi_mode' in row:project['roi_mode'] = row['roi_mode']
@@ -273,7 +273,7 @@ def execute_plan(plan, run_id, *, directory=RUNS, client=None):
         if step['op'] in ('aweme_comment_hide','aweme_comment_reply','aweme_comment_top'):
             if not (result.get('data') or {}).get('accepted'):raise RuntimeError('Comment change was not acknowledged; inspect the original job before retrying.')
             entry['accepted']=True;entry['verified']=False;save(path,receipt);continue
-        if step['op'].startswith(('set_', 'delete_', 'new_')) or step['op'] in ('update_ad', 'resume_creation', 'register_account', 'ubmax_pro_delete_projects', 'ubmax_pro_new_project', 'ubmax_pro_add_materials', 'ubmax_pro_set_project_status'):
+        if step['op'].startswith(('set_', 'delete_', 'new_')) or step['op'] in ('update_ad', 'resume_creation', 'register_account', 'ubmax_pro_delete_projects', 'ubmax_pro_new_project', 'ubmax_pro_add_materials', 'ubmax_pro_set_project_status', 'ubmax_pro_set_material_status'):
             if not (result.get('data') or {}).get('verified'):raise RuntimeError('Write lacks verified readback; stop.')
         entry['verified'] = True;save(path, receipt)
     receipt['status'] = 'done';save(path, receipt)
@@ -316,6 +316,7 @@ def main():
     p=sub.add_parser('ubmax-pro-new-project',help='Preview or explicitly opt into future-scheduled UBMAX PRO creation followed by pause.')
     p.add_argument('--args-file',type=Path,required=True);p.add_argument('--accept-scheduled-then-pause',action='store_true')
     p.add_argument('--accept-create-then-pause',action='store_true', help='Start the long-term schedule now and immediately request pause.')
+    p.add_argument('--resume-rejected',action='store_true',help='Resume only after a definitive provider rejection and a fresh empty name lookup.')
     p=sub.add_parser('ubmax-pro-add-materials',help='Append videos to an existing UBMAX PRO project.')
     p.add_argument('--project-id', type=int, required=True)
     p.add_argument('--videos-file', type=Path, required=True)
@@ -324,6 +325,16 @@ def main():
     p.add_argument('--page-size',type=int,default=100)
     p=sub.add_parser('ubmax-pro-status',help='Enable or pause explicitly selected UBMAX PRO projects.')
     p.add_argument('project_ids',type=int,nargs='+')
+    p.add_argument('--status',choices=['ENABLE','DISABLE'],required=True)
+    p=sub.add_parser('creation-preview',help='Read-only standard creation or recovery preflight with final materials and tracking.')
+    p.add_argument('--operation',choices=['new_ad','new_campaign','new_project','resume_creation'],default='new_campaign')
+    group=p.add_mutually_exclusive_group(required=True)
+    group.add_argument('--args-file',type=Path);group.add_argument('--creation-id')
+    p=sub.add_parser('material-check',help='Verify exact IDs or names in the selected account material library.')
+    p.add_argument('--video-id',action='append');p.add_argument('--image-id',action='append');p.add_argument('--name',action='append')
+    p.add_argument('--source-project-id',type=int,help='Verify referenced videos against a same-account/game smart source project.')
+    p=sub.add_parser('ubmax-pro-material-status',help='Enable or pause video material IDs inside one smart project.')
+    p.add_argument('project_id',type=int);p.add_argument('--material-ids',type=int,nargs='+',required=True)
     p.add_argument('--status',choices=['ENABLE','DISABLE'],required=True)
     p=sub.add_parser('material-status',help='Enable or pause selected video materials within a standard promotion.')
     p.add_argument('promotion_id',type=int)
@@ -391,6 +402,7 @@ def main():
         s.add_argument('--images-file', type=Path)
         s.add_argument('--carousels-file', type=Path)
         s.add_argument('--product-image-id')
+        s.add_argument('--product-info-file',type=Path,help='Complete product_info JSON for this account.')
         s.add_argument('--cta', action='append', help='Call-to-action text, e.g. 立即玩; repeat for multiple buttons.')
         s.add_argument('--landing-page',help='Override the game landing page for this ad (https://www.chengzijianzhan.com/tetris/page/<id>).')
         s.add_argument('--title', action='append');s.add_argument('--orientation', choices=['VERTICAL','HORIZONTAL'])
@@ -420,6 +432,28 @@ def main():
         run_id=args.run_id or time.strftime('%Y%m%d-%H%M%S-')+uuid.uuid4().hex[:8]
         if args.dry_run:print(json.dumps(plan,ensure_ascii=False,indent=2));return
         print(json.dumps(execute_plan(plan,run_id),ensure_ascii=False,indent=2));return
+    if args.command == 'creation-preview':
+        if args.creation_id:
+            if args.operation!='resume_creation':raise ValueError('--creation-id requires --operation resume_creation.')
+            payload={'creation_id':args.creation_id}
+        else:payload=json.loads(args.args_file.read_text())
+        creation.validate(args.operation,payload)
+        show(read('creation_preview',{'operation':args.operation,'creation':payload}), ROOT/'data/operations/latest-creation-preview.json',args.full_output);return
+    if args.command == 'material-check':
+        query={k:v for k,v in [('video_ids',args.video_id),('image_ids',args.image_id),('names',args.name)] if v}
+        if not query:raise ValueError('Specify video IDs, image IDs or exact names.')
+        if args.source_project_id:query['source_project_id']=args.source_project_id
+        show(read('material_check',query), ROOT/'data/operations/latest-material-check.json',args.full_output);return
+    if args.command == 'ubmax-pro-material-status':
+        values=args.material_ids
+        if (not 0<args.project_id<2**63 or not 1<=len(values)<=20 or len(set(values))!=len(values)
+                or any(not 0<v<2**63 for v in values)):
+            raise ValueError('Use one project ID and 1-20 distinct material IDs.')
+        plan={'action':'ubmax_pro_set_material_status','steps':[{'op':'ubmax_pro_set_material_status',
+            'args':{'project_id':args.project_id,'material_ids':values,'opt_status':args.status}}]}
+        if args.dry_run:print(json.dumps(plan,ensure_ascii=False,indent=2));return
+        if not args.run_id:raise ValueError('Smart material status needs a stable --run-id.')
+        show(execute_plan(plan,args.run_id), RUNS/args.run_id/'result.json',args.full_output);return
     if args.command == 'claim-projects':
         if args.all_projects == bool(args.project_ids):
             raise ValueError('Use either --all or explicit project IDs.')
@@ -441,6 +475,7 @@ def main():
         if (args.accept_scheduled_then_pause == args.accept_create_then_pause) or not args.run_id:
             raise ValueError('Use one explicit --accept-create-then-pause or --accept-scheduled-then-pause, and a stable --run-id.')
         confirmation = 'accept_create_then_pause' if args.accept_create_then_pause else 'accept_scheduled_then_pause'
+        if args.resume_rejected:payload['resume_rejected']=True
         plan={'action':'ubmax_pro_new_project','steps':[{'op':'ubmax_pro_new_project',
             'args':dict(payload,**{confirmation:True})}]}
         show(execute_plan(plan,args.run_id,client=selected_client),RUNS / args.run_id / 'result.json',args.full_output);return
@@ -586,6 +621,7 @@ def main():
                     if args.title:item['ad']['titles'] = args.title
                     if args.cta:item['ad']['call_to_action_buttons'] = args.cta
                     if args.product_image_id:item['ad']['product_image_id']=args.product_image_id
+                    if args.product_info_file:item['ad']['product_info']=json.loads(args.product_info_file.read_text())
                     if getattr(args,'landing_page',None):item['ad']['landing_page']=args.landing_page
                 if args.command == 'new-ad':item['project_id'] = resolve(read('inventory')['data'], args.project)['project_id']
                 plan = creation_plan([item], run_id, args.command.replace('-', '_'))

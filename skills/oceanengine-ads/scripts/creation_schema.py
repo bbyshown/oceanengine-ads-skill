@@ -132,11 +132,14 @@ def validate(op, args):
     if op == 'new_ad':ids([args['project_id']])
     if 'ad' in args:
         a = args['ad']
-        if not isinstance(a, dict) or set(a) - {'name', 'video_id', 'cover_id', 'titles', 'orientation', 'product_image_id', 'videos', 'image_material_list', 'carousel_material_list', 'landing_page', 'call_to_action_buttons'} or 'name' not in a:
+        if not isinstance(a, dict) or set(a) - {'name', 'video_id', 'cover_id', 'titles', 'orientation', 'product_image_id', 'product_info', 'videos', 'image_material_list', 'carousel_material_list', 'landing_page', 'call_to_action_buttons'} or 'name' not in a:
             raise ValueError('Ad requires a name and valid material fields.')
         text(a['name'])
         ad_materials(a)
         if 'product_image_id' in a:text(a['product_image_id'],256)
+        if 'product_info' in a:
+            from ubmax_pro_schema import validate_product_info
+            validate_product_info(a['product_info'])
         if 'landing_page' in a:landing_url(a['landing_page'])
         if 'call_to_action_buttons' in a:
             buttons = a['call_to_action_buttons']

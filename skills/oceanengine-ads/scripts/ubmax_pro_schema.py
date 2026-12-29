@@ -1,4 +1,5 @@
 """Portable UBMAX PRO creation input contract (not the upstream payload)."""
+from product_validation import validate_selling_points
 
 EXAMPLE = {
     'name': 'UBMAX PRO IAA test',
@@ -16,7 +17,7 @@ IMMEDIATE_CONFIRM = 'accept_create_then_pause'
 def validate_creation(args, *, submit=False):
     if not isinstance(args, dict):
         raise ValueError('UBMAX PRO requires a flat JSON object.')
-    expected = FIELDS | {'product_info', 'landing_page', 'is_comment_disable', 'call_to_action_buttons'} | ({CONFIRM, IMMEDIATE_CONFIRM} if submit else set())
+    expected = FIELDS | {'product_info', 'landing_page', 'is_comment_disable', 'call_to_action_buttons'} | ({CONFIRM, IMMEDIATE_CONFIRM, 'resume_rejected'} if submit else set())
     missing = sorted(FIELDS - args.keys())
     unexpected = sorted(args.keys() - expected)
     if missing or unexpected:
@@ -24,6 +25,8 @@ def validate_creation(args, *, submit=False):
             ['unexpected: ' + ', '.join(unexpected)] if unexpected else [])
         raise ValueError('UBMAX PRO requires a flat creation JSON; ' + '; '.join(details)
                          + '. See ubmax-pro-schema.')
+    if 'resume_rejected' in args and args['resume_rejected'] is not True:
+        raise ValueError('resume_rejected must be true when explicitly resuming a definitive rejection.')
     if submit:
         confirmations = [args.get(key) is True for key in (CONFIRM, IMMEDIATE_CONFIRM)]
         if sum(confirmations) != 1 or any(key in args and args[key] is not True for key in (CONFIRM, IMMEDIATE_CONFIRM)):
@@ -74,12 +77,13 @@ def validate_product_info(product):
             raise ValueError('Explicit product_info supports CUSTOM product fields.')
     for key, limit, minimum, maximum in (('titles', 1, 1, 20),
                                          ('image_ids', 10, 1, 256),
-                                         ('selling_points', 10, 6, 9)):
+                                         ('selling_points', 10, 1, 18)):
         values = product[key]
         if (not isinstance(values, list) or not 1 <= len(values) <= limit
                 or any(not isinstance(value, str) or value != value.strip() or not value.isprintable()
                        or not minimum <= len(value) <= maximum for value in values)):
             raise ValueError(f'product_info.{key} requires 1–{limit} values of {minimum}–{maximum} characters.')
+    validate_selling_points(product['selling_points'])
 
 
 def validate_cta(buttons):

@@ -371,6 +371,7 @@ def main():
     s = sub.add_parser('switch');s.add_argument('source');s.add_argument('destination')
     for cmd in ('budget', 'roi'):
         s = sub.add_parser(cmd);s.add_argument('project');s.add_argument('value', type=float)
+    sub.choices['ensure-game-events'].add_argument('--roi-mode',choices=['7d','30d'])
     s=sub.add_parser('rebind-account',help='Move an already-registered account to another configured game; requires the current game.')
     s.add_argument('target_account_id',type=int)
     s.add_argument('--from-game-app-id',required=True,dest='from_game_app_id')
@@ -591,7 +592,7 @@ def main():
             if not payload.keys() <= before.keys():raise ValueError('Account readback lacks requested fields.')
             plan = {'action': 'account-name', 'steps': [{'op': 'set_account_name', 'args': payload}], 'before': before}
         elif args.command in ('ensure-game-asset','ensure-game-events'):
-            op=args.command.replace('-','_');plan={'action':op,'steps':[{'op':op,'args':{}}]}
+            op=args.command.replace('-','_');payload={'roi_mode':args.roi_mode} if args.command=='ensure-game-events' and args.roi_mode else {};plan={'action':op,'steps':[{'op':op,'args':payload}]}
         elif args.command in ('new-project','new-ad','new-campaign','batch-create','resume-creation'):
             if args.command == 'resume-creation':
                 creation.validate('resume_creation', {'creation_id': args.creation_id})
